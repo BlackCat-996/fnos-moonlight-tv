@@ -38,7 +38,9 @@ done
 
 fnpack build
 
-version="$(awk -F '[[:space:]]*=[[:space:]]*' '$1 == "version" { print $2 }' manifest)"
+# 去掉可能混进来的 \r：在 Windows 上编辑过 manifest 会变成 CRLF，
+# 那样版本号会带一个回车，产物名就成了 "moonlight-tv-1.1.1\r-x86.fpk"
+version="$(awk -F '[[:space:]]*=[[:space:]]*' '$1 == "version" { print $2 }' manifest | tr -d '\r\n')"
 artifact="moonlight-tv-${version}-x86.fpk"
 mv moonlight-tv.fpk "$output_dir/$artifact"
 

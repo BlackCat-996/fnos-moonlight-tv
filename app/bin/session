@@ -83,7 +83,34 @@ SINK=$(pactl list short sinks 2>/dev/null | awk '/hdmi/{print $2; exit}')
 log "音频 sink ${SINK:-未找到}"
 
 # ── 5. 窗口管理器 ────────────────────────────────────────
-openbox --sm-disable >/dev/null 2>&1 &
+# openbox 默认会给 Moonlight 加标题栏，而且只做「最大化」不做「全屏」，
+# 结果电视上顶着一条 38px 的标题栏。这里用一份带 application 规则的自定义
+# rc.xml，让该窗口去装饰并真全屏；生成失败就退回默认配置，不至于起不来。
+OB_RC="$VAR/openbox-rc.xml"
+if [ -r /etc/xdg/openbox/rc.xml ]; then
+    if awk '/<applications>/ && !done {
+                 print
+                 print "    <application class=\"Moonlight\">"
+                 print "        <decor>no</decor>"
+                 print "        <fullscreen>yes</fullscreen>"
+                 print "    </application>"
+                 done=1
+                 next
+             }
+             { print }' /etc/xdg/openbox/rc.xml >"$OB_RC.tmp" 2>/dev/null &&
+        [ -s "$OB_RC.tmp" ]; then
+        mv "$OB_RC.tmp" "$OB_RC"
+    else
+        rm -f "$OB_RC.tmp"
+        OB_RC=""
+    fi
+fi
+
+if [ -n "$OB_RC" ] && [ -r "$OB_RC" ]; then
+    openbox --config-file "$OB_RC" --sm-disable >/dev/null 2>&1 &
+else
+    openbox --sm-disable >/dev/null 2>&1 &
+fi
 WM_PID=$!
 sleep 0.8
 
