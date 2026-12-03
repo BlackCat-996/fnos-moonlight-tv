@@ -1,0 +1,200 @@
+#!/bin/bash
+#
+# fnos-moonlight-tv — 图形会话启动器
+# 由 systemd unit: moonlight-tv.service 以 root 调用
+#
+# 流程:
+#   检测显示输出 → 启动 Xorg(独占 VT) → 设置分辨率 → 关屏保
+#   → 启动窗口管理器 → 启动 PulseAudio 并指向 HDMI → 启动 Moonlight 全屏
+#
+set -u
+
+# ── 安装时渲染的常量 ──
+MOON_USER="@@MOON_USER@@"
+MOON_UID="@@MOON_UID@@"
+VT_NUM="@@MOON_VT@@"
+X_DISPLAY="@@MOON_DISPLAY@@"
+INSTALL_DIR="@@INSTALL_DIR@@"
+
+APP="$INSTALL_DIR/app/AppRun"
+ENVFILE="$INSTALL_DIR/config.env"
+LOGF="/var/log/moonlight-tv-xorg.log"
+
+log() { echo "[$(date '+%F %T')] $*"; }
+
+# ── 0. 读配置 ──
+TV_MODE=""
+TV_RATE=""
+LIBVA_DRIVER_NAME_OVERRIDE=""
+# shellcheck source=/dev/null
+[ -r "$ENVFILE" ] && . "$ENVFILE"
+
+# ── 0.5 Moonlight 本体是否已安装（本安装器只管环境，本体由面板管理）──
+if [ ! -x "$APP" ]; then
+    log "ERROR: Moonlight V+ 尚未安装。"
+    log "       打开控制面板安装: http://<本机IP>:@@PANEL_PORT@@/"
+    log "       或执行: $INSTALL_DIR/moonlight-manager.sh install latest"
+    exit 5
+fi
+
+# ── 1. 必须存在已连接的显示输出，否则 Xorg 会 no screens found ──
+CONNECTED=0
+for f in /sys/class/drm/card*/status; do
+    [ -r "$f" ] || continue
+    if [ "$(cat "$f" 2>/dev/null)" = "connected" ]; then
+        CONNECTED=1
+        log "display connected: $(basename "$(dirname "$f")")"
+    fi
+done
+if [ "$CONNECTED" -eq 0 ]; then
+    log "ERROR: 没有任何显示输出处于 connected 状态。"
+    log "       请确认显示设备已通过 HDMI/DP 接入并开机。"
+    exit 3
+fi
+
+# ── 2. 清理残留 ──
+rm -f "/tmp/.X${X_DISPLAY#:}-lock" "/tmp/.X11-unix/X${X_DISPLAY#:}" 2>/dev/null
+
+# ── 3. 启动 Xorg（需要 root 持有 DRM master，除非 Xorg 是 setuid）──
+log "starting Xorg on vt${VT_NUM} ${X_DISPLAY}"
+/usr/bin/Xorg "$X_DISPLAY" "vt${VT_NUM}" -nolisten tcp -noreset -ac \
+    >"$LOGF" 2>&1 &
+XPID=$!
+
+# ── 4. 等待 X 就绪 ──
+READY=0
+for _ in $(seq 1 40); do
+    if DISPLAY="$X_DISPLAY" xdpyinfo >/dev/null 2>&1; then READY=1; break; fi
+    if ! kill -0 "$XPID" 2>/dev/null; then break; fi
+    sleep 0.5
+done
+if [ "$READY" -ne 1 ]; then
+    log "ERROR: Xorg 未能在 20 秒内就绪，详见 $LOGF"
+    kill "$XPID" 2>/dev/null
+    exit 4
+fi
+log "Xorg ready"
+
+# ── 5. 设置输出分辨率/刷新率（支持换电视自动适配）──
+# TV_MODE=auto 时，每次启动都重新读 EDID 按策略决策，
+# 因此换一台分辨率/刷新率不同的电视不需要改配置。
+OUTPUT=$(DISPLAY="$X_DISPLAY" xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
+if [ -z "$OUTPUT" ]; then
+    log "WARN: 未探测到已连接输出名，沿用默认模式"
+else
+    TARGET_MODE=""
+    TARGET_RATE=""
+    if [ "${TV_MODE:-auto}" = "auto" ]; then
+        SEL=$(DISPLAY="$X_DISPLAY" python3 "$INSTALL_DIR/pick-mode.py" \
+              "$X_DISPLAY" "$OUTPUT" "${TV_PREFER:-1080p}" "${TV_MAX_RATE:-0}" 2>/dev/null)
+        if [ -n "$SEL" ]; then
+            TARGET_MODE=$(echo "$SEL" | awk '{print $1}')
+            TARGET_RATE=$(echo "$SEL" | awk '{print $2}')
+            log "auto 策略 ${TV_PREFER:-1080p}（上限 ${TV_MAX_RATE:-不限}Hz）-> ${TARGET_MODE}@${TARGET_RATE}Hz"
+        else
+            log "WARN: 自动选择失败，沿用 EDID 默认模式"
+        fi
+    else
+        TARGET_MODE="$TV_MODE"
+        TARGET_RATE="${TV_RATE:-60}"
+    fi
+
+    if [ -n "$TARGET_MODE" ]; then
+        if DISPLAY="$X_DISPLAY" xrandr --output "$OUTPUT" --mode "$TARGET_MODE" --rate "$TARGET_RATE" >/dev/null 2>&1; then
+            log "output $OUTPUT -> ${TARGET_MODE}@${TARGET_RATE}Hz"
+        elif DISPLAY="$X_DISPLAY" xrandr --output "$OUTPUT" --mode "$TARGET_MODE" >/dev/null 2>&1; then
+            log "output $OUTPUT -> ${TARGET_MODE}（刷新率回退到该模式的默认值）"
+        else
+            log "WARN: 无法设置 ${TARGET_MODE}@${TARGET_RATE}Hz，沿用 EDID 默认"
+        fi
+    fi
+fi
+
+# 记录实际生效的模式，便于排查「设了但没生效」的情况
+ACTUAL=$(DISPLAY="$X_DISPLAY" xrandr 2>/dev/null | awk -v o="$OUTPUT" '
+    $1==o && /connected/ {cur=1; next}
+    cur && /\*/ {for(i=1;i<=NF;i++) if($i~/[*]/){r=$i;gsub(/[*]/,"",r);print $1"@"r"Hz";exit}}')
+[ -n "$ACTUAL" ] && log "实际生效: $ACTUAL"
+
+# ── 6. 关屏保/DPMS ──
+DISPLAY="$X_DISPLAY" xset -dpms     >/dev/null 2>&1 || true
+DISPLAY="$X_DISPLAY" xset s off     >/dev/null 2>&1 || true
+DISPLAY="$X_DISPLAY" xset s noblank >/dev/null 2>&1 || true
+
+# ── 7. 启动 PulseAudio 并把输出指向 HDMI ──
+UDIR="/run/user/${MOON_UID}"
+if [ ! -d "$UDIR" ]; then
+    mkdir -p "$UDIR"
+    chown "$MOON_USER" "$UDIR"
+    chmod 700 "$UDIR"
+fi
+if command -v pulseaudio >/dev/null 2>&1; then
+    if ! pgrep -u "$MOON_USER" -x pulseaudio >/dev/null 2>&1; then
+        runuser -u "$MOON_USER" -- env XDG_RUNTIME_DIR="$UDIR" \
+            pulseaudio --start --exit-idle-time=-1 --disallow-exit >/dev/null 2>&1
+        sleep 1
+        log "pulseaudio started"
+    else
+        log "pulseaudio already running"
+    fi
+    HDMI_SINK=$(runuser -u "$MOON_USER" -- env XDG_RUNTIME_DIR="$UDIR" \
+        pactl list short sinks 2>/dev/null | awk '/hdmi/{print $2; exit}')
+    if [ -n "$HDMI_SINK" ]; then
+        runuser -u "$MOON_USER" -- env XDG_RUNTIME_DIR="$UDIR" \
+            pactl set-default-sink "$HDMI_SINK" >/dev/null 2>&1
+        log "default sink -> $HDMI_SINK"
+    else
+        log "WARN: 未找到 HDMI sink，音频可能走错设备"
+    fi
+else
+    log "WARN: 未安装 pulseaudio，SDL 音频可能失败"
+fi
+
+# ── 8. 窗口管理器（Qt 的 fullscreen 请求需要 WM 处理）──
+WMPID=""
+if command -v openbox >/dev/null 2>&1; then
+    runuser -u "$MOON_USER" -- env DISPLAY="$X_DISPLAY" openbox --sm-disable \
+        >/dev/null 2>&1 &
+    WMPID=$!
+    sleep 1
+    log "window manager (openbox) started, pid=$WMPID"
+else
+    log "WARN: 未安装 openbox，Moonlight 可能无法真正全屏"
+fi
+
+runuser -u "$MOON_USER" -- unclutter -idle 0 -root >/dev/null 2>&1 &
+
+# ── 9. 启动 Moonlight ──
+log "starting Moonlight as $MOON_USER"
+MOON_ENV="DISPLAY=$X_DISPLAY SDL_AUDIODRIVER=pulseaudio QT_QPA_PLATFORMTHEME="
+[ -n "${LIBVA_DRIVER_NAME_OVERRIDE:-}" ] && \
+    MOON_ENV="$MOON_ENV LIBVA_DRIVER_NAME=$LIBVA_DRIVER_NAME_OVERRIDE"
+
+# shellcheck disable=SC2086
+runuser -u "$MOON_USER" -- env $MOON_ENV "$APP" &
+MPID=$!
+log "moonlight pid=$MPID"
+
+# ── 9b. 兜底：openbox 规则未命中时强制全屏 ──
+(
+    W=""
+    for _ in $(seq 1 60); do
+        W=$(DISPLAY="$X_DISPLAY" xdotool search --onlyvisible --class Moonlight 2>/dev/null | head -1)
+        [ -n "$W" ] && break
+        sleep 0.5
+    done
+    if [ -n "$W" ]; then
+        DISPLAY="$X_DISPLAY" wmctrl -i -r "$W" -b add,fullscreen >/dev/null 2>&1 || true
+        log "force-fullscreen check done, window=$W"
+    fi
+) &
+
+# ── 10. 跟随生命周期 ──
+wait "$MPID"
+log "Moonlight exited"
+
+[ -n "$WMPID" ] && kill "$WMPID" 2>/dev/null
+kill "$XPID" 2>/dev/null
+wait "$XPID" 2>/dev/null
+log "session ended"
+exit 0
