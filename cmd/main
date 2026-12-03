@@ -131,9 +131,11 @@ case "${1:-status}" in
         stop_panel
         ;;
     install_callback|upgrade_callback)
-        # 装包后：备好数据目录与 unit，面板随开机启动（体积很小，常驻无害）
+        # 装包后：备好数据目录与 unit，面板随开机启动（体积很小，常驻无害）。
+        # 顺便立刻拉起来，否则应用中心会一直显示「启动中」，桌面图标也要等一次手动启动。
         prepare
         "$CTL" enable "$APP_UNIT" >/dev/null 2>&1 || true
+        start_panel || true
         ;;
     uninstall_init|uninstall_callback)
         stop_panel
