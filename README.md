@@ -165,6 +165,8 @@ sudo moonlight-tv web           # 开启 noVNC 浏览器调试通道
 sudo moonlight-tv web stop      # 关闭
 sudo moonlight-tv log           # 查看服务与 Xorg 日志
 sudo moonlight-tv hosts         # 扫描局域网 Sunshine 主机
+
+sudo /opt/moonlight-tv/self-update.sh apply   # 更新项目自身（保留配置与已装组件）
 ```
 
 ### 串流中如何退出
@@ -191,40 +193,7 @@ SUNSHINE_URL=https://192.168.1.10:47990   # 面板上的 Sunshine 快捷入口�
 
 改完 `sudo moonlight-tv restart` 生效。
 
-## 项目自身更新
-
-面板上有「项目自身」卡片，显示当前版本并可检查更新。命令行等价操作：
-
-```bash
-sudo /opt/moonlight-tv/self-update.sh check     # 检查是否有新版本
-sudo /opt/moonlight-tv/self-update.sh apply     # 下载并应用更新
-sudo /opt/moonlight-tv/self-update.sh version   # 当前版本
-```
-
-**更新只替换程序文件**，以下内容一律不动：
-
-| 保留项 | 说明 |
-|---|---|
-| `config.env` | 你的全部配置 |
-| `app/` | 已安装的 Moonlight V+ 本体（273 MB，不会重下） |
-| `.version` | Moonlight 版本号 |
-| `.installed-pkgs` | apt 回滚记录 |
-| `.enabled` | 会话启停开关 |
-
-更新流程：
-
-```
-下载新版本 tarball（多镜像回退）
-  → 备份当前程序文件到临时目录
-  → 重新渲染模板
-  → 语法自检（bash -n / Python ast）
-  → 失败则整体回滚到旧版本
-  → daemon-reload + 重启面板
-```
-
-串流会话正在运行时**不会被重启打断**，新逻辑在下次 `moonlight-tv restart` 时生效。
-
-版本号判定走 `raw.githubusercontent.com` 读取仓库根目录的 `VERSION` 文件，不消耗 GitHub API 配额。
+## 电视适配：换电视不用改配置
 
 默认 `TV_MODE=auto`。**每次会话启动都会重新读取电视的 EDID**，按策略重新决策，
 所以你换一台分辨率或刷新率不同的电视，拔插后直接 `restart` 就行，不需要改任何配置。
