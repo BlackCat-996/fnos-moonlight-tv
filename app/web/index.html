@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Moonlight TV</title>
+<style>
+:root{
+  --bg:#000;
+  --card:#1c1c1e;
+  --raised:#2c2c2e;
+  --sep:#38383a;
+  --tx:#fff;
+  --tx-2:#98989f;
+  --tx-3:#48484a;
+  --blue:#0a84ff;
+  --green:#30d158;
+  --red:#ff453a;
+  --amber:#ff9f0a;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+body{
+  background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",
+    "Helvetica Neue","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:26px 18px 20px;
+  min-height:100%;
+}
+.app{max-width:520px;margin:0 auto}
+
+/* ── 标题 ── */
+header{padding:0 2px;margin-bottom:22px}
+h1{font-size:28px;font-weight:700;letter-spacing:-.5px}
+.sub{font-size:13px;color:var(--tx-2);margin-top:2px}
+
+/* ── 主状态（唯一有视觉重量的卡片）── */
+.hero{
+  background:var(--card);border-radius:20px;
+  padding:28px 20px 20px;margin-bottom:18px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;
+}
+.hero-status{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:14px;font-weight:500;color:var(--tx-2);margin-bottom:10px;
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--tx-3);
+     transition:background .25s,box-shadow .25s}
+.dot.on{background:var(--green);box-shadow:0 0 0 3.5px rgba(48,209,88,.15)}
+.dot.busy{background:var(--amber);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.hero-status.on{color:var(--tx)}
+
+.hero-mode{
+  font-size:34px;font-weight:700;letter-spacing:-1px;
+  font-variant-numeric:tabular-nums;line-height:1.15;margin-bottom:2px;
+}
+.hero-mode .x{color:var(--tx-3);font-weight:400;padding:0 2px}
+.hero-mode .rate{font-size:17px;font-weight:600;color:var(--tx-2);
+                 letter-spacing:0;margin-left:6px}
+.hero-mode.idle{display:none}
+.hero-mode.idle + .hero-hint{margin-top:0}
+.hero-hint{font-size:13px;color:var(--tx-2);margin:12px 0 20px;line-height:1.5}
+
+.action{
+  width:100%;height:52px;border:none;border-radius:14px;
+  font-family:inherit;font-size:16px;font-weight:600;letter-spacing:-.1px;
+  cursor:pointer;transition:filter .16s,transform .1s;
+  background:var(--blue);color:#fff;
+}
+.action:active{transform:scale(.985)}
+.action:hover:not(:disabled){filter:brightness(1.12)}
+.action:disabled{opacity:.45;cursor:default}
+.action.stop{background:var(--red)}
+.action.stop:hover:not(:disabled){filter:brightness(1.08)}
+
+/* ── 分组列表 ── */
+.list{background:var(--card);border-radius:16px;overflow:hidden}
+.item{
+  display:flex;align-items:center;justify-content:space-between;
+  min-height:52px;padding:0 18px;gap:12px;
+}
+.item + .item{box-shadow:inset 0 1px 0 var(--sep)}
+.item.tap{cursor:pointer;transition:background .15s}
+.item.tap:hover{background:#232326}
+.item-label{color:var(--tx);flex:none}
+.item-right{display:flex;align-items:center;gap:10px;min-width:0}
+.item-value{
+  color:var(--tx-2);font-variant-numeric:tabular-nums;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.chev{color:var(--tx-3);font-size:17px;line-height:1;flex:none}
+
+/* 行内小按钮 */
+.pill{
+  height:30px;padding:0 14px;border:none;border-radius:15px;
+  font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;
+  background:rgba(10,132,255,.16);color:var(--blue);
+  transition:background .15s;flex:none;
+}
+.pill:hover:not(:disabled){background:rgba(10,132,255,.26)}
+.pill:disabled{opacity:.4;cursor:default}
+.pill.ghost{background:transparent;color:var(--tx-2);font-weight:500}
+.pill.ghost:hover:not(:disabled){background:rgba(255,255,255,.07);color:var(--tx)}
+
+/* iOS 开关 */
+.switch{position:relative;display:inline-block;width:51px;height:31px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch i{position:absolute;inset:0;background:var(--raised);
+          border-radius:31px;transition:background .25s;display:block}
+.switch i::after{
+  content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;
+  background:#fff;border-radius:50%;transition:transform .25s;
+  box-shadow:0 2px 5px rgba(0,0,0,.4);
+}
+.switch input:checked + i{background:var(--green)}
+.switch input:checked + i::after{transform:translateX(20px)}
+.switch input:disabled + i{opacity:.45}
+
+/* ── 底部 ── */
+footer{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  padding:22px 0 4px;font-size:12px;color:var(--tx-3);
+}
+footer .dotsep{color:var(--tx-3)}
+footer a{color:var(--tx-3);text-decoration:none}
+footer a:hover{color:var(--tx-2)}
+
+/* ── 提示 ── */
+.toast{
+  position:fixed;left:50%;bottom:22px;
+  transform:translate(-50%,140%);
+  background:#2c2c2e;color:var(--tx);
+  padding:11px 20px;border-radius:22px;font-size:13.5px;
+  box-shadow:0 10px 30px rgba(0,0,0,.7);
+  transition:transform .32s cubic-bezier(.2,.9,.3,1),opacity .2s;
+  opacity:0;pointer-events:none;white-space:pre-wrap;
+  max-width:calc(100% - 36px);text-align:center;z-index:99;
+}
+.toast.show{transform:translate(-50%,0);opacity:1}
+.toast.err{background:#3a1f1e;color:#ff9c96}
+
+/* ── 依赖横幅 ── */
+.banner{
+  background:rgba(255,159,10,.1);border:1px solid rgba(255,159,10,.24);
+  border-radius:14px;padding:14px 16px;margin-bottom:14px;display:none;
+}
+.banner.show{display:block}
+.banner p{font-size:13px;color:var(--amber);margin-bottom:10px;line-height:1.5}
+.banner button{
+  width:100%;height:38px;border:none;border-radius:10px;
+  background:rgba(255,159,10,.18);color:var(--amber);
+  font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+}
+.banner button:hover:not(:disabled){background:rgba(255,159,10,.28)}
+.banner button:disabled{opacity:.5;cursor:default}
+
+@media (max-width:400px){
+  body{padding:20px 14px 16px}
+  h1{font-size:25px}
+  .hero-mode{font-size:29px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Moonlight TV</h1>
+    <p class="sub">飞牛 · 电视串流</p>
+  </header>
+
+  <div class="banner" id="depsBanner">
+    <p id="depsText"></p>
+    <button id="depsBtn">安装缺失组件</button>
+  </div>
+
+  <!-- 主状态：整页唯一的视觉重心 -->
+  <section class="hero">
+    <div class="hero-status" id="heroStatus">
+      <span class="dot" id="dot"></span>
+      <span id="stateText">已停止</span>
+    </div>
+    <div class="hero-mode idle" id="modeText">未启动</div>
+    <div class="hero-hint" id="hintText"></div>
+    <button class="action" id="mainBtn">启动串流</button>
+  </section>
+
+  <!-- 次要项：iOS 分组列表 -->
+  <section class="list">
+    <div class="item">
+      <span class="item-label">Moonlight V+</span>
+      <div class="item-right">
+        <span class="item-value" id="mlVer">—</span>
+        <button class="pill" id="mlBtn" hidden>安装</button>
+      </div>
+    </div>
+    <div class="item">
+      <span class="item-label">开机自启</span>
+      <label class="switch"><input type="checkbox" id="autostart"><i></i></label>
+    </div>
+    <div class="item tap" id="vncRow">
+      <span class="item-label">远程画面</span>
+      <div class="item-right">
+        <span class="item-value" id="vncState"></span>
+        <span class="chev">›</span>
+      </div>
+    </div>
+    <div class="item tap" id="sunRow" hidden>
+      <span class="item-label">Sunshine 主机</span>
+      <div class="item-right"><span class="chev">›</span></div>
+    </div>
+  </section>
+
+  <footer>
+    <span id="verText">v1.0.0</span>
+    <span class="dotsep">·</span>
+    <a href="/log">诊断日志</a>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, busy = false, lastRunning = null;
+
+function toast(msg, isErr){
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.className = 'toast'; }, 2600);
+}
+
+async function api(path, body){
+  const opt = body ? {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  } : {};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ok:false, error:'响应异常'}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || '操作失败');
+  return j;
+}
+
+function paint(mode){
+  // mode: '1920x1080 @ 120Hz' -> 1920×1080 + 120Hz
+  const el = $('modeText');
+  const m = /^(\d+)x(\d+)\s*@\s*(\d+)Hz$/.exec(mode || '');
+  if (m) {
+    el.className = 'hero-mode';
+    el.innerHTML = `${m[1]}×${m[2]}<span class="rate">${m[3]}Hz</span>`;
+  } else {
+    el.className = 'hero-mode idle';
+    el.textContent = mode || '未启动';
+  }
+}
+
+function render(){
+  const s = state; if (!s) return;
+
+  // 主状态
+  const on = !!s.running;
+  $('dot').className = 'dot' + (on ? ' on' : '');
+  $('heroStatus').className = 'hero-status' + (on ? ' on' : '');
+  $('stateText').textContent = s.running ? '运行中' : '已停止';
+  paint(s.mode);
+
+  const btn = $('mainBtn');
+  btn.textContent = on ? '停止串流' : '启动串流';
+  btn.className = 'action' + (on ? ' stop' : '');
+  btn.disabled = false;
+
+  // 提示语：只在有意义时出现
+  let hint = '';
+  if (!on && s.moonlight && !s.moonlight.installed) hint = '需要先安装 Moonlight 客户端';
+  else if (!on) hint = '请确认 HDMI 已接到电视并切到对应信号源';
+  else hint = '按手柄 Start + Select + LB + RB 或 Ctrl+Alt+Shift+Q 可退出';
+  $('hintText').textContent = hint;
+
+  // 客户端行：只有未安装/有新版才显示按钮
+  const m = s.moonlight || {};
+  $('mlVer').textContent = m.installed ? m.version : '未安装';
+  const mb = $('mlBtn');
+  mb.hidden = false;
+  mb.disabled = false;
+  if (!m.installed){
+    mb.textContent = '安装';
+    mb.className = 'pill';
+  } else if (m.latest && m.version !== m.latest){
+    mb.textContent = '更新 ' + m.latest;
+    mb.className = 'pill';
+  } else {
+    mb.textContent = '检查更新';
+    mb.className = 'pill ghost';
+  }
+
+  $('autostart').checked = !!s.autostart;
+
+  // 依赖：只有「必需」才拦启动
+  const miss = (s.deps && s.deps.missing) || [];
+  const optMiss = (s.deps && s.deps.optional_missing) || [];
+  if (miss.length){
+    $('depsBanner').className = 'banner show';
+    $('depsText').textContent = '缺少运行组件：' + miss.join('、');
+  } else {
+    $('depsBanner').className = 'banner';
+  }
+  // 可选组件（远程画面用）缺失时，在这一行标出来
+  $('vncState').textContent = optMiss.length ? '需装组件' : '';
+
+  // Sunshine
+  if (s.sunshine){
+    $('sunRow').hidden = false;
+    $('sunRow').onclick = () => window.open(s.sunshine, '_blank');
+  }
+
+  $('verText').textContent = 'v' + (s.appVersion || '?');
+}
+
+async function load(){
+  try {
+    state = await api('/api/status');
+    render();
+  } catch (e){
+    if (!state) toast(e.message, true);
+  }
+}
+
+$('mainBtn').onclick = async () => {
+  if (busy || !state) return;
+  const act = state.running ? 'stop' : 'start';
+  busy = true;
+  const btn = $('mainBtn');
+  btn.disabled = true;
+  btn.textContent = act === 'start' ? '启动中…' : '停止中…';
+  $('dot').className = 'dot busy';
+  try {
+    await api('/api/control', {action: act});
+    toast(act === 'start' ? '已启动串流' : '已停止');
+  } catch (e){
+    toast(e.message, true);
+  }
+  busy = false;
+  await load();
+};
+
+$('mlBtn').onclick = async () => {
+  if (busy || !state) return;
+  const m = state.moonlight || {};
+  let act;
+  if (!m.installed) act = 'install';
+  else if (m.latest && m.version !== m.latest) act = 'update';
+  else act = 'check';
+  busy = true;
+  const mb = $('mlBtn');
+  mb.disabled = true;
+  mb.textContent = act === 'install' ? '安装中…'
+                 : act === 'update' ? '更新中…' : '检查中…';
+  const before = m.version || '';
+  try {
+    await api('/api/control', {action: act});
+    if (act === 'check') toast('已是最新版本');
+    else toast('完成');
+  } catch (e){
+    toast(e.message, true);
+  }
+  busy = false;
+  await load();
+};
+
+$('autostart').onchange = async e => {
+  const on = e.target.checked;
+  e.target.disabled = true;
+  try {
+    await api('/api/control', {action: on ? 'autostart-on' : 'autostart-off'});
+    toast(on ? '已开启开机自启' : '已关闭开机自启');
+  } catch (err){
+    e.target.checked = !on;
+    toast(err.message, true);
+  }
+  e.target.disabled = false;
+};
+
+$('vncRow').onclick = async () => {
+  const label = $('vncState');
+  const keep = label.textContent;
+  label.textContent = '启动中…';
+  try {
+    const r = await api('/api/control', {action: 'novnc'});
+    // 面板可能由飞牛网关代理，用当前页面的主机名拼真实地址
+    const host = location.hostname || '127.0.0.1';
+    const port = r.port || '6080';
+    window.open(`${location.protocol}//${host}:${port}/vnc.html?autoconnect=1`, '_blank');
+    label.textContent = keep;
+  } catch (e){
+    toast(e.message, true);
+    label.textContent = keep;
+  }
+};
+
+$('depsBtn').onclick = async () => {
+  const b = $('depsBtn');
+  b.disabled = true;
+  b.textContent = '安装中…';
+  try {
+    await api('/api/control', {action: 'install-deps'});
+    toast('组件已安装');
+  } catch (e){
+    toast(e.message, true);
+  }
+  b.disabled = false;
+  b.textContent = '安装缺失组件';
+  await load();
+};
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

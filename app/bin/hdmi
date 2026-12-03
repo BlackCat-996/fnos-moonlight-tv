@@ -1,0 +1,71 @@
+#!/bin/sh
+# 会话启停：管理虚拟终端、检查显示设备、驱动 moonlight-tv-session.service。
+set -eu
+
+VAR="${PKG_VAR:-/vol1/@appdata/moonlight-tv}"
+UNIT=moonlight-tv-session.service
+CTL=/usr/bin/systemctl
+CONSOLE=/sys/class/tty/tty0/active
+VT_FILE="$VAR/vt"
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+fail() { echo "$*" >&2; exit 1; }
+
+stop_session() {
+    "$CTL" stop "$UNIT" 2>/dev/null || true
+    # 切回用户原来的控制台，避免停在黑屏的 vt 上
+    if [ -f "$VT_FILE" ]; then
+        read -r used previous <"$VT_FILE" || true
+        if [ -n "${used:-}" ] && [ "$(cat "$CONSOLE" 2>/dev/null)" = "tty$used" ]; then
+            chvt "${previous:-1}" 2>/dev/null || true
+        fi
+        rm -f "$VT_FILE"
+    fi
+}
+
+start_session() {
+    if "$CTL" is-active --quiet "$UNIT"; then
+        exit 0
+    fi
+
+    install -d -m 0750 "$VAR"
+    install -d -m 0750 "$VAR/moonlight"
+    stop_session
+
+    # 必须有实际接入的显示设备，否则 Xorg 起来也没画面
+    output=""
+    for conn in /sys/class/drm/card*-HDMI-A-*/status /sys/class/drm/card*-DP-*/status; do
+        if [ -r "$conn" ] && [ "$(cat "$conn")" = connected ]; then
+            # card0-HDMI-A-2/status -> HDMI-A-2
+            output="${conn#/sys/class/drm/}"
+            output="${output%/status}"
+            output="${output#*-}"
+            break
+        fi
+    done
+    [ -n "$output" ] || fail "没有检测到已连接的 HDMI 或 DisplayPort 设备"
+
+    # 选一个空闲虚拟终端，避开当前控制台和 tty1（飞牛自带终端占用）
+    current="$(cat "$CONSOLE" 2>/dev/null || echo tty1)"
+    selected=""
+    for candidate in 7 8 9 10 11 12; do
+        if [ -c "/dev/tty$candidate" ] && [ "tty$candidate" != "$current" ] &&
+            ! fuser "/dev/tty$candidate" >/dev/null 2>&1; then
+            selected="$candidate"
+            break
+        fi
+    done
+    [ -n "$selected" ] || fail "没有空闲的虚拟终端（tty7–tty12 都被占用）"
+
+    printf '%s %s\n' "$selected" "${current#tty}" >"$VT_FILE"
+    chvt "$selected" 2>/dev/null || true
+
+    "$CTL" start "$UNIT" || fail "会话启动失败，详见诊断日志"
+}
+
+case "${1:-}" in
+    start) start_session ;;
+    stop)  stop_session ;;
+    *)     fail "用法: $0 {start|stop}" ;;
+esac

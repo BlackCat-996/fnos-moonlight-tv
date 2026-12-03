@@ -1,0 +1,16 @@
+{
+    ".url": {
+        "moonlight-tv.Application": {
+            "title": "Moonlight TV",
+            "desc": "电视串流控制面板",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "http",
+            "port": "38471",
+            "url": "/",
+            "allUsers": false,
+            "width": 744,
+            "height": 610
+        }
+    }
+}

@@ -1,17 +1,11 @@
-# 依赖与产物
-*.AppImage
-squashfs-root/
-app/
-app.bak/
+# 构建产物
+*.fpk
+*.fpk.sha256
+moonlight-tv.fpk
 
-# 本地配置
-config.env
-.installed-pkgs
-.enabled
-
-# 日志
-*.log
-/var/
+# 打包暂存
+build/
+staging/
 
 # 编辑器
 .vscode/

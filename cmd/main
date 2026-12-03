@@ -1,0 +1,151 @@
+#!/bin/sh
+# 飞牛应用生命周期入口。
+#
+# 飞牛框架调用约定：
+#   install_init / install_callback / upgrade_init / upgrade_callback
+#   uninstall_init / uninstall_callback / config_init / config_callback
+#   以及 start / stop / status / log（点应用图标、关闭、探活）
+#
+# 环境变量由框架注入（见飞牛开发者文档）：
+#   TRIM_APPDEST  程序目录 @appcenter/<app>，只读，随包替换
+#   TRIM_PKGVAR   数据目录 @appdata/<app>，可写，卸载才清
+#   TRIM_SERVICE_PORT  manifest 里的 service_port
+set -eu
+
+APPNAME="${TRIM_APPNAME:-moonlight-tv}"
+PKG_HOME="${TRIM_APPDEST:-/vol1/@appcenter/$APPNAME}"
+PKG_VAR="${TRIM_PKGVAR:-/vol1/@appdata/$APPNAME}"
+PORT="${TRIM_SERVICE_PORT:-38471}"
+
+APP_UNIT="$APPNAME-app.service"
+SESSION_UNIT="$APPNAME-session.service"
+UNIT_DIR=/etc/systemd/system
+CTL=/usr/bin/systemctl
+PY=/usr/bin/python3
+HEALTH="http://127.0.0.1:$PORT/api/status"
+
+units_present() {
+    [ -f "$UNIT_DIR/$APP_UNIT" ] && [ -f "$UNIT_DIR/$SESSION_UNIT" ]
+}
+
+write_units() {
+    install -d -m 0755 "$UNIT_DIR"
+
+    cat >"$UNIT_DIR/$APP_UNIT" <<EOF
+[Unit]
+Description=Moonlight TV Panel
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=PKG_HOME=$PKG_HOME
+Environment=PKG_VAR=$PKG_VAR
+Environment=PKG_PORT=$PORT
+ExecStart=$PY -I -B $PKG_HOME/bin/bridge.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=8
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    cat >"$UNIT_DIR/$SESSION_UNIT" <<EOF
+[Unit]
+Description=Moonlight TV Session (HDMI)
+After=systemd-user-sessions.service
+# 只使用 tty7–tty12，不声明 Conflicts，避免影响飞牛自带的 tty1 本地控制台
+
+[Service]
+Type=simple
+Environment=PKG_HOME=$PKG_HOME
+Environment=PKG_VAR=$PKG_VAR
+ExecStart=$PKG_HOME/bin/session
+KillMode=mixed
+TimeoutStopSec=8
+Restart=no
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    "$CTL" daemon-reload 2>/dev/null || true
+}
+
+start_panel() {
+    if "$CTL" is-active --quiet "$APP_UNIT"; then
+        return 0
+    fi
+    install -d -m 0750 "$PKG_VAR"
+    units_present || write_units
+
+    if ! "$CTL" start "$APP_UNIT"; then
+        return 1
+    fi
+
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if /usr/bin/curl -sf -o /dev/null "$HEALTH" 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.25
+        i=$((i + 1))
+    done
+    return 1
+}
+
+stop_panel() {
+    "$CTL" stop "$APP_UNIT" 2>/dev/null || true
+    "$PKG_HOME/bin/hdmi" stop >/dev/null 2>&1 || true
+}
+
+prepare() {
+    install -d -m 0750 "$PKG_VAR"
+    install -d -m 0750 "$PKG_VAR/moonlight"
+    chmod 755 "$PKG_HOME/bin/"* 2>/dev/null || true
+    write_units
+}
+
+case "${1:-status}" in
+    start)
+        start_panel
+        ;;
+    stop)
+        stop_panel
+        ;;
+    status)
+        "$CTL" is-active --quiet "$APP_UNIT" &&
+            /usr/bin/curl -sf -o /dev/null "$HEALTH" 2>/dev/null && exit 0
+        exit 3
+        ;;
+    log)
+        /usr/bin/journalctl -u "$APP_UNIT" -u "$SESSION_UNIT" \
+            -n 200 --no-pager --output short-iso 2>/dev/null || true
+        ;;
+    install_init|upgrade_init)
+        # 装包前：确保旧实例停掉，避免文件占用
+        stop_panel
+        ;;
+    install_callback|upgrade_callback)
+        # 装包后：备好数据目录与 unit，面板随开机启动（体积很小，常驻无害）
+        prepare
+        "$CTL" enable "$APP_UNIT" >/dev/null 2>&1 || true
+        ;;
+    uninstall_init|uninstall_callback)
+        stop_panel
+        "$CTL" disable "$SESSION_UNIT" >/dev/null 2>&1 || true
+        "$CTL" disable "$APP_UNIT" >/dev/null 2>&1 || true
+        rm -f "$UNIT_DIR/$SESSION_UNIT" "$UNIT_DIR/$APP_UNIT"
+        "$CTL" daemon-reload 2>/dev/null || true
+        "$CTL" reset-failed "$SESSION_UNIT" "$APP_UNIT" >/dev/null 2>&1 || true
+        ;;
+    config_init|config_callback)
+        ;;
+    *)
+        exit 2
+        ;;
+esac

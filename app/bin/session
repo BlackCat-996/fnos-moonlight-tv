@@ -1,0 +1,99 @@
+#!/bin/sh
+# X 会话：在指定虚拟终端上启动 Xorg → 分辨决策 → 音频 → 窗口管理器 → Moonlight。
+# 由 moonlight-tv-session.service 调用；VT 号从 bin/hdmi 写入的 var/vt 读取。
+set -u
+
+PKG_HOME="${PKG_HOME:-/vol1/@appcenter/moonlight-tv}"
+VAR="${PKG_VAR:-/vol1/@appdata/moonlight-tv}"
+APP_DIR="$VAR/moonlight"
+VT="$(cut -d' ' -f1 "$VAR/vt" 2>/dev/null || true)"
+[ -n "$VT" ] || VT=7
+OUTPUT=""
+DISP=":0"
+export DISPLAY="$DISP"
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+
+cleanup() {
+    [ -n "${WM_PID:-}" ] && kill "$WM_PID" 2>/dev/null
+    [ -n "${XORG_PID:-}" ] && kill "$XORG_PID" 2>/dev/null
+    wait 2>/dev/null
+}
+trap cleanup EXIT INT TERM
+
+# ── 1. Xorg ──────────────────────────────────────────────
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+log "启动 Xorg 于 vt$VT"
+/usr/lib/xorg/Xorg "$DISP" "vt$VT" -keeptty -novtswitch -nolisten tcp \
+    -ac -noreset >"$VAR/xorg.log" 2>&1 &
+XORG_PID=$!
+
+i=0
+while [ "$i" -lt 60 ]; do
+    if xdpyinfo -display "$DISP" >/dev/null 2>&1; then break; fi
+    kill -0 "$XORG_PID" 2>/dev/null || { log "Xorg 启动失败，见 $VAR/xorg.log"; exit 1; }
+    sleep 0.25
+    i=$((i+1))
+done
+[ "$i" -lt 60 ] || { log "Xorg 启动超时"; exit 1; }
+log "Xorg 就绪"
+
+# ── 2. 分辨决策 ──────────────────────────────────────────
+[ -z "$OUTPUT" ] && OUTPUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
+# 允许用 var/config.env 覆盖默认策略
+[ -r "$VAR/config.env" ] && . "$VAR/config.env"
+PREFER="${TV_PREFER:-1080p}"
+MAXRATE="${TV_MAX_RATE:-0}"
+
+SEL=""
+if [ -n "$OUTPUT" ]; then
+    SEL=$(python3 "$PKG_HOME/bin/pick-mode.py" \
+          "$DISP" "$OUTPUT" "$PREFER" "$MAXRATE" 2>/dev/null)
+fi
+
+if [ -n "$SEL" ]; then
+    TMODE=$(echo "$SEL" | awk '{print $1}')
+    TRATE=$(echo "$SEL" | awk '{print $2}')
+    if ! xrandr --output "$OUTPUT" --mode "$TMODE" --rate "$TRATE" >/dev/null 2>&1; then
+        xrandr --output "$OUTPUT" --mode "$TMODE" >/dev/null 2>&1 || true
+    fi
+    log "输出 $OUTPUT -> ${TMODE}@${TRATE}Hz（策略 $PREFER）"
+else
+    log "输出 $OUTPUT 沿用 EDID 默认模式"
+fi
+
+# ── 3. 显示与电源 ────────────────────────────────────────
+xset -dpms 2>/dev/null
+xset s off 2>/dev/null
+xset s noblank 2>/dev/null
+
+# ── 4. 音频 ──────────────────────────────────────────────
+if ! pgrep -x pulseaudio >/dev/null 2>&1; then
+    pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 || true
+fi
+sleep 0.6
+SINK=$(pactl list short sinks 2>/dev/null | awk '/hdmi/{print $2; exit}')
+[ -n "$SINK" ] && pactl set-default-sink "$SINK" 2>/dev/null
+log "音频 sink ${SINK:-未找到}"
+
+# ── 5. 窗口管理器 ────────────────────────────────────────
+openbox --sm-disable >/dev/null 2>&1 &
+WM_PID=$!
+sleep 0.8
+
+# ── 6. 隐藏光标 ──────────────────────────────────────────
+unclutter -idle 1 -root >/dev/null 2>&1 &
+
+# ── 7. Moonlight ─────────────────────────────────────────
+if [ ! -x "$APP_DIR/AppRun" ]; then
+    log "Moonlight 未安装，停在空白桌面（请在面板安装）"
+    while kill -0 "$XORG_PID" 2>/dev/null; do sleep 2; done
+    exit 0
+fi
+
+log "启动 Moonlight"
+"$APP_DIR/AppRun" >"$VAR/moonlight.log" 2>&1 &
+ML_PID=$!
+wait "$ML_PID"
+log "Moonlight 退出"

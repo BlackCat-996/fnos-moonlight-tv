@@ -1,0 +1,61 @@
+#!/bin/sh
+# 浏览器远程画面：x11vnc + websockify(noVNC)，让没有键盘鼠标的用户也能完成配对。
+set -eu
+
+VAR="${PKG_VAR:-/vol1/@appdata/moonlight-tv}"
+VNC_PORT=5901
+WEB_PORT=6080
+DISPLAY=:0
+export DISPLAY
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+stop_all() {
+    [ -f "$VAR/vnc.pid" ] && kill "$(cat "$VAR/vnc.pid")" 2>/dev/null || true
+    [ -f "$VAR/ws.pid" ] && kill "$(cat "$VAR/ws.pid")" 2>/dev/null || true
+    rm -f "$VAR/vnc.pid" "$VAR/ws.pid"
+}
+
+case "${1:-start}" in
+    stop)
+        stop_all
+        ;;
+    status)
+        if [ -f "$VAR/ws.pid" ] && kill -0 "$(cat "$VAR/ws.pid")" 2>/dev/null; then
+            echo "$WEB_PORT"
+        fi
+        ;;
+    start)
+        stop_all
+        pgrep -x Xorg >/dev/null || { echo "会话尚未启动" >&2; exit 1; }
+
+        x11vnc -display "$DISPLAY" -rfbport "$VNC_PORT" -forever -shared \
+            -nopw -quiet -noxdamage >"$VAR/x11vnc.log" 2>&1 &
+        echo $! >"$VAR/vnc.pid"
+        sleep 0.8
+
+        # noVNC 页面在 /usr/share/novnc，websockify 做 ws 转发
+        NOVNC_DIR=""
+        for d in /usr/share/novnc /usr/share/webapps/novnc; do
+            [ -d "$d" ] && { NOVNC_DIR="$d"; break; }
+        done
+        [ -n "$NOVNC_DIR" ] || { echo "未找到 noVNC 资源，请安装 novnc 包" >&2; stop_all; exit 1; }
+
+        websockify --web "$NOVNC_DIR" "$WEB_PORT" "127.0.0.1:$VNC_PORT" \
+            >"$VAR/websockify.log" 2>&1 &
+        echo $! >"$VAR/ws.pid"
+        sleep 0.8
+
+        if kill -0 "$(cat "$VAR/ws.pid")" 2>/dev/null; then
+            echo "$WEB_PORT"
+        else
+            echo "远程画面启动失败" >&2
+            stop_all
+            exit 1
+        fi
+        ;;
+    *)
+        echo "用法: $0 {start|stop|status}" >&2
+        exit 2
+        ;;
+esac

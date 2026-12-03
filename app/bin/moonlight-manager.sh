@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # fnos-moonlight-tv — Moonlight 引擎管理器
-# 负责：查询版本、安装、更新。安装器只部署环境，本体由这里管理。
+# 负责：查询版本、安装、更新。安装器只部署运行环境，本体由这里管理。
 #
 # 用法:
 #   moonlight-manager current          当前已安装版本
@@ -10,14 +10,14 @@
 #   moonlight-manager install <ver>    安装指定版本
 #   moonlight-manager update           更新到最新
 #   moonlight-manager ensure           未安装则装最新
-#
 set -uo pipefail
 
-SELF_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-INSTALL_DIR="$SELF_DIR"
-APP="$INSTALL_DIR/app/AppRun"
-STATE="$INSTALL_DIR/.task-state"
-CACHE="$INSTALL_DIR/.releases-cache"
+PKG_HOME="${PKG_HOME:-/vol1/@appcenter/moonlight-tv}"
+STATE_DIR="${PKG_VAR:-/vol1/@appdata/moonlight-tv}"
+INSTALL_DIR="$STATE_DIR/moonlight"
+APP="$INSTALL_DIR/AppRun"
+STATE="$STATE_DIR/.task-state"
+CACHE="$STATE_DIR/.releases-cache"
 REPO="qiin2333/moonlight-qt"
 FALLBACK_VERSION="v6.5.11"
 
@@ -35,9 +35,9 @@ current_version() {
         return
     fi
     # 优先读安装时写入的版本文件：APP --version 需要可用的显示环境，
-    # 在无 X 的服务器上会拿不到版本号。
-    if [ -r "$INSTALL_DIR/.version" ]; then
-        head -1 "$INSTALL_DIR/.version"
+    # 在没有 X 的服务器上会拿不到版本号。
+    if [ -r "$STATE_DIR/.moonlight-version" ]; then
+        head -1 "$STATE_DIR/.moonlight-version"
         return
     fi
     # 回退：直接从 AppImage 目录里的构建信息推断
@@ -115,29 +115,28 @@ do_install() {
 
     task_update 65 1 "正在解包"
     if ! ( cd "$tmp" && ./ml.AppImage --appimage-extract >/dev/null 2>&1 ); then
-        task_fail 65 "解包失败（较旧的 AppImage runtime 需要 libfuse2，请先安装）"
+        task_fail 65 "解包失败（较老的 AppImage runtime 需装 libfuse2）"
         rm -rf "$tmp"
         return 1
     fi
 
     task_update 88 1 "正在部署"
-    rm -rf "$INSTALL_DIR/app.bak"
-    if [ -d "$INSTALL_DIR/app" ]; then
-        mv "$INSTALL_DIR/app" "$INSTALL_DIR/app.bak" || true
+    rm -rf "$INSTALL_DIR.bak"
+    if [ -d "$INSTALL_DIR" ]; then
+        mv "$INSTALL_DIR" "$INSTALL_DIR.bak" || true
     fi
-    if ! mv "$tmp/squashfs-root" "$INSTALL_DIR/app"; then
-        task_fail 88 "部署失败：无法写入 $INSTALL_DIR/app"
+    if ! mv "$tmp/squashfs-root" "$INSTALL_DIR"; then
+        task_fail 88 "部署失败：无法写入 $STATE_DIR"
         rm -rf "$tmp"
         return 1
     fi
     rm -rf "$tmp"
 
-    # AppImage 以 root 解包会得到 700 权限的目录，
-    # 而图形会话以普通用户运行，必须放开读/执行权限，
+    # AppImage 以 root 解包会得到 700 权限的目录，放开读取/执行权限，
     # 否则启动时报 "AppRun: Permission denied"。
-    chmod -R a+rX "$INSTALL_DIR/app" 2>/dev/null || true
+    chmod -R a+rX "$INSTALL_DIR" 2>/dev/null || true
 
-    printf '%s\n' "$ver" > "$INSTALL_DIR/.version" 2>/dev/null || true
+    printf '%s\n' "$ver" > "$STATE_DIR/.moonlight-version" 2>/dev/null || true
     task_update 100 0 "已安装 ${ver}"
     return 0
 }
