@@ -67,7 +67,7 @@ install.sh  ──→  部署环境（几秒钟，无大文件下载）
 ssh 你的用户名@你的飞牛IP
 ```
 
-登录后粘贴这一行（把 `<you>` 换成你的 GitHub 用户名）：
+登录后粘贴这一行：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/BlackShinex/fnos-moonlight-tv/main/get.sh | sudo bash
@@ -111,7 +111,7 @@ sudo ./install.sh --with-moonlight latest
 
 ## 端口
 
-默认使用 5 位不常用端口，避免与 NAS 上其他服务冲突（冲突时会自动递增）：
+默认使用以下端口，避免与 NAS 上其他服务冲突（冲突时会自动递增）：
 
 | 端口 | 用途 | 暴露范围 |
 |---|---|---|
@@ -126,8 +126,8 @@ sudo ./install.sh --with-moonlight latest
 
 ## Moonlight V+ 管理
 
-面板只提供两个动作：**安装最新版**、**更新到最新**。不做版本选择——普通用户用不上，
-而且「最新版」通过 GitHub Release 的 302 redirect 判定，**完全不消耗 API 配额**，不会触发限流。
+面板提供两个动作：**安装最新版**、**更新到最新**。，
+而且「最新版」通过 GitHub Release 的 302 redirect 判定。
 
 ```
 未安装  →  [安装最新版 v6.5.11]
@@ -335,24 +335,10 @@ MIT
 - [moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) — 上游客户端
 - [qiin2333/moonlight-qt](https://github.com/qiin2333/moonlight-qt) — Moonlight V+ 分支，本项目的默认客户端
 - [Sunshine](https://github.com/LizardByte/Sunshine) — 主机端串流服务
-- [foundation-sunshine](https://github.com/AlkaidLab/foundation-sunshine) — Sunshine 基地版：HDR10 / HDR Vivid、虚拟显示器、优化编码器、现代控制面板
+- [foundation-sunshine](https://github.com/AlkaidLab/foundation-sunshine) — Sunshine 基地版
 - [noVNC](https://github.com/novnc/noVNC) / [x11vnc](https://github.com/LibVNC/x11vnc) — 浏览器远程画面
 
 ---
-
-## 仓库设置建议（给维护者）
-
-**Description**
-
-```
-飞牛OS/Debian 一键把主机变成 Moonlight 电视串流终端 | One-command Moonlight TV kiosk for headless Linux
-```
-
-**Topics**（决定别人能不能搜到你，比名字更重要）
-
-```
-fnos  feiniu  飞牛  nas  moonlight  sunshine  game-streaming  kiosk  tv  debian  homelab  self-hosted
-```
 
 **为什么名字里有 fnos**
 
