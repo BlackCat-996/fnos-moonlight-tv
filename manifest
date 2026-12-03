@@ -1,8 +1,8 @@
 appname               = moonlight-tv
-version               = 1.1.1
+version               = 1.1.2
 display_name          = Moonlight TV
 desc                  = 把飞牛 NAS 的 HDMI 输出变成 Moonlight 电视串流终端，主机接电视即可，无需安装桌面环境
-changelog             = 1.1.1 修复电视上 Moonlight 带标题栏、不是真全屏的问题
+changelog             = 1.1.2 补装 X 输入驱动（鼠标键盘终于能用），去掉会藏光标的 unclutter
 platform              = x86
 source                = thirdparty
 maintainer            = BlackShinex

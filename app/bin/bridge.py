@@ -32,7 +32,7 @@ VAR = Path(os.environ.get("PKG_VAR") or f"/vol1/@appdata/{APPNAME}")
 WEB = BASE / "web"
 BIN = BASE / "bin"
 PORT = int(os.environ.get("PKG_PORT") or 38471)
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 
 APP_UNIT = "moonlight-tv-app.service"
 SESSION_UNIT = "moonlight-tv-session.service"
@@ -53,9 +53,12 @@ DEFAULT_PREFER = "auto"
 
 # ── 依赖分级 ──────────────────────────────────────────────
 # 必需：缺任何一个都无法启动串流会话
+# xinput 是 xserver-xorg-input-libinput 的同伴：X 只带 inputtest_drv.so，
+# 没有这两个包时 Xorg 会对所有输入设备打印 "No input driver specified"，
+# 结果就是鼠标键盘完全没反应——界面上连指针都不会出现。
 DEPS_REQUIRED = (
     "Xorg", "xinit", "xdpyinfo", "xrandr", "xset",
-    "openbox", "unclutter", "pulseaudio", "pactl",
+    "xinput", "openbox", "pulseaudio", "pactl",
 )
 # 可选：只影响「远程画面」，缺了也能正常串流
 DEPS_OPTIONAL = ("x11vnc", "websockify")
@@ -65,7 +68,8 @@ DEPS_OPTIONAL = ("x11vnc", "websockify")
 # 也避免某个包在个别镜像源缺失导致整条 apt 命令失败。
 DEPS_PKGS = (
     "xserver-xorg-core xinit x11-xserver-utils x11-utils",
-    "openbox wmctrl unclutter",
+    "xserver-xorg-input-libinput xinput",
+    "openbox wmctrl",
     "pulseaudio pulseaudio-utils",
     "libva2 vainfo",
     "novnc websockify x11vnc",

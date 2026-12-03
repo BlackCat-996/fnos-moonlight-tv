@@ -114,10 +114,10 @@ fi
 WM_PID=$!
 sleep 0.8
 
-# ── 6. 隐藏光标 ──────────────────────────────────────────
-unclutter -idle 1 -root >/dev/null 2>&1 &
-
 # ── 7. Moonlight ─────────────────────────────────────────
+# 这里不再启动 unclutter。它用 XFixes 全局隐藏光标，鼠标静止 1 秒就藏起来，
+# 会和 Moonlight 的 SDL 相对指针互相抢，表现就是「电视上没有鼠标指针」。
+# 全屏 Moonlight 本来就盖住 root 光标，空桌面留个箭头无害。
 if [ ! -x "$APP_DIR/AppRun" ]; then
     log "Moonlight 未安装，停在空白桌面（请在面板安装）"
     while kill -0 "$XORG_PID" 2>/dev/null; do sleep 2; done
