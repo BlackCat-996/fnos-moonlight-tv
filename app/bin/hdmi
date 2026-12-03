@@ -12,7 +12,26 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 fail() { echo "$*" >&2; exit 1; }
 
+# 请 Moonlight 走正常退出流程。
+#
+# 直接 systemctl stop 会先杀 Xorg，Moonlight 拿不到关闭事件，来不及向
+# Sunshine 发断开请求，服务端就会一直挂着一条「客户端还在」的会话。
+# 这里通过关闭窗口（WM_DELETE_WINDOW）让它自己收尾，最多等 6 秒，
+# 不退出就交给 systemctl stop 处理。
+quit_moonlight() {
+    pgrep -x moonlight >/dev/null 2>&1 || return 0
+    DISPLAY=:0 wmctrl -c "Moonlight V+" >/dev/null 2>&1 ||
+        DISPLAY=:0 wmctrl -c "Moonlight" >/dev/null 2>&1 || true
+
+    n=0
+    while pgrep -x moonlight >/dev/null 2>&1 && [ "$n" -lt 24 ]; do
+        sleep 0.25
+        n=$((n + 1))
+    done
+}
+
 stop_session() {
+    quit_moonlight
     "$CTL" stop "$UNIT" 2>/dev/null || true
     # 切回用户原来的控制台，避免停在黑屏的 vt 上
     if [ -f "$VT_FILE" ]; then

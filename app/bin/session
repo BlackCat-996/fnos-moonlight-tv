@@ -15,7 +15,24 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 
+CLEANED=0
 cleanup() {
+    # 退出时可能被调用两次（收到 TERM 一次、脚本结束 EXIT 一次）
+    [ "$CLEANED" = 1 ] && return 0
+    CLEANED=1
+
+    # 先请 Moonlight 自己退出（最多 2 秒）：它要趁 X 还在，把断开请求发给
+    # Sunshine。直接杀 Xorg 的话服务端会一直以为客户端还连着。
+    if [ -n "${ML_PID:-}" ] && kill -0 "$ML_PID" 2>/dev/null; then
+        wmctrl -c "Moonlight V+" >/dev/null 2>&1 ||
+            wmctrl -c "Moonlight" >/dev/null 2>&1 || true
+        n=0
+        while kill -0 "$ML_PID" 2>/dev/null && [ "$n" -lt 8 ]; do
+            sleep 0.25
+            n=$((n + 1))
+        done
+    fi
+
     [ -n "${WM_PID:-}" ] && kill "$WM_PID" 2>/dev/null
     [ -n "${XORG_PID:-}" ] && kill "$XORG_PID" 2>/dev/null
     wait 2>/dev/null

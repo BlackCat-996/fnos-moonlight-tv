@@ -32,7 +32,7 @@ VAR = Path(os.environ.get("PKG_VAR") or f"/vol1/@appdata/{APPNAME}")
 WEB = BASE / "web"
 BIN = BASE / "bin"
 PORT = int(os.environ.get("PKG_PORT") or 38471)
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 
 APP_UNIT = "moonlight-tv-app.service"
 SESSION_UNIT = "moonlight-tv-session.service"
