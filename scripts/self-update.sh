@@ -71,10 +71,25 @@ resolve_repo() {
 }
 
 remote_version() {
-    local repo; repo=$(resolve_repo)
-    curl -fsSL --connect-timeout 8 --max-time 20 \
-        "https://raw.githubusercontent.com/${repo}/main/VERSION" 2>/dev/null \
-        | tr -d '[:space:]'
+    local repo ver
+    repo=$(resolve_repo)
+
+    # 优先读 releases/latest 的 302 跳转。
+    # raw.githubusercontent.com 有 CDN 缓存，刚发布的版本号可能几分钟内读不到旧值，
+    # 而 release 的 latest 跳转是实时的。
+    ver=$(curl -sI --connect-timeout 8 --max-time 15 \
+        "https://github.com/${repo}/releases/latest" 2>/dev/null \
+        | grep -i '^location:' | tr -d '\r' | awk -F/ '{print $NF}')
+    ver="${ver#v}"
+
+    # 还没有任何 release 时回退到仓库里的 VERSION 文件
+    if [ -z "$ver" ]; then
+        ver=$(curl -fsSL --connect-timeout 8 --max-time 20 \
+            "https://raw.githubusercontent.com/${repo}/main/VERSION" 2>/dev/null \
+            | tr -d '[:space:]')
+    fi
+
+    printf '%s' "$ver"
 }
 
 # 语义化版本比较：$1 > $2 返回 0
@@ -132,8 +147,11 @@ do_apply() {
     info "从 $cur 更新到 $rem"
     local repo; repo=$(resolve_repo)
 
-    local tmp; tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
+    local tmp
+    tmp=$(mktemp -d)
+    # trap 在脚本退出时执行，那时 local 变量已出作用域，
+    # set -u 下会报 "tmp: unbound variable"，用 ${tmp:-} 兜底
+    trap 'rm -rf "${tmp:-}"' EXIT
 
     # 多源回退下载
     local urls=(
