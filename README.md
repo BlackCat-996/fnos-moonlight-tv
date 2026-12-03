@@ -350,8 +350,9 @@ MIT
 ## 致谢
 
 - [moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) — 上游客户端
-- [qiin2333/moonlight-qt](https://github.com/qiin2333/moonlight-qt) — Moonlight V+ 分支
+- [qiin2333/moonlight-qt](https://github.com/qiin2333/moonlight-qt) — Moonlight V+ 分支，本项目的默认客户端
 - [Sunshine](https://github.com/LizardByte/Sunshine) — 主机端串流服务
+- [foundation-sunshine](https://github.com/AlkaidLab/foundation-sunshine) — Sunshine 基地版：HDR10 / HDR Vivid、虚拟显示器、优化编码器、现代控制面板
 - [noVNC](https://github.com/novnc/noVNC) / [x11vnc](https://github.com/LibVNC/x11vnc) — 浏览器远程画面
 
 ---
