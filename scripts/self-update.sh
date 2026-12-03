@@ -49,8 +49,29 @@ project_repo() {
 
 # 远端版本：走 raw.githubusercontent.com 取 VERSION 文件，
 # 不消耗 GitHub API 配额，也不会被限流
+# 解析出实际可用的仓库地址：
+# config.env 里存的是安装时的地址，项目迁移后可能失效，
+# 这里探测一次并回退到编译进脚本的当前地址。
+resolve_repo() {
+    local repo r
+    repo=$(project_repo)
+    if [ "$repo" = "$FALLBACK_REPO" ]; then
+        printf '%s' "$repo"
+        return
+    fi
+    r=$(curl -fsSL --connect-timeout 6 --max-time 15 \
+        "https://raw.githubusercontent.com/${repo}/main/VERSION" 2>/dev/null \
+        | tr -d '[:space:]')
+    if [ -n "$r" ]; then
+        printf '%s' "$repo"
+    else
+        printf '配置的仓库地址已失效，回退到 %s\n' "$FALLBACK_REPO" >&2
+        printf '%s' "$FALLBACK_REPO"
+    fi
+}
+
 remote_version() {
-    local repo; repo=$(project_repo)
+    local repo; repo=$(resolve_repo)
     curl -fsSL --connect-timeout 8 --max-time 20 \
         "https://raw.githubusercontent.com/${repo}/main/VERSION" 2>/dev/null \
         | tr -d '[:space:]'
@@ -109,7 +130,7 @@ do_apply() {
     fi
 
     info "从 $cur 更新到 $rem"
-    local repo; repo=$(project_repo)
+    local repo; repo=$(resolve_repo)
 
     local tmp; tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
@@ -136,7 +157,11 @@ do_apply() {
     tar -xzf "$tmp/src.tar.gz" -C "$tmp" 2>/dev/null || die "解压失败"
     local src
     src=$(find "$tmp" -maxdepth 1 -type d -name '*fnos-moonlight-tv*' | head -1)
-    [ -n "$src" ] && [ -x "$src/install.sh" ] || die "包结构异常，未找到 install.sh"
+    [ -n "$src" ] && [ -f "$src/install.sh" ] || die "包结构异常，未找到 install.sh"
+
+    # GitHub 归档里的执行位取决于仓库记录的 file mode。
+    # 即便仓库里补过 mode，也在这里兜底一次，避免因权限缺失而中断更新。
+    chmod +x "$src/install.sh" 2>/dev/null || true
 
     # 校验下载到的版本与预期一致，避免更新到意外的内容
     local got_ver
