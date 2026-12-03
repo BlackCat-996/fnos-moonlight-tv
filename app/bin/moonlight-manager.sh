@@ -49,7 +49,7 @@ current_version() {
 # 走 302 redirect，不消耗 GitHub API 配额
 latest_version() {
     local loc
-    loc=$(curl -sI --connect-timeout 10 \
+    loc=$(curl -sI -m 8 --connect-timeout 8 \
           "https://github.com/${REPO}/releases/latest" 2>/dev/null \
           | grep -i '^location:' | tr -d '\r' | awk '{print $2}' | head -1)
     case "$loc" in

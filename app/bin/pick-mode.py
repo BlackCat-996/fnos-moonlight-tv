@@ -7,17 +7,22 @@ pick-mode.py — 根据策略从当前显示输出支持的时序中挑选最佳
     pick-mode.py <DISPLAY> <OUTPUT> <PREFER> [MAX_RATE]
 
 PREFER:
-    native       跟随显示器原生分辨率（EDID 首选）
-    1080p        优先 1920x1080，不支持则退回原生
-    720p         优先 1280x720，不支持则退回原生
-    max-refresh  在支持的分辨率里挑刷新率最高的那个
+    auto         默认。先保证刷新率不低于 60Hz，再在这一档里取分辨率最高的；
+                 同一分辨率取该上限下最高的刷新率
+    2160p        固定 3840x2160，电视不支持则退回 auto
+    1440p        固定 2560x1440，电视不支持则退回 auto
+    1080p        固定 1920x1080，电视不支持则退回 auto
+    720p         固定 1280x720，电视不支持则退回 auto
+    native       跟随显示器当前（EDID 首选）分辨率与刷新率
+    max-refresh  在常见 16:9 分辨率里挑刷新率最高的那个
 
 MAX_RATE:
-    刷新率上限（如 60）。0 或省略表示不限制，取该模式下的最高刷新率。
+    刷新率上限（如 60）。0 或省略表示不限制。
+    某模式在限额内一个刷新率都取不到时，视为该模式不可用，不会越过上限硬上。
 
 输出:
     "<宽>x<高> <刷新率>"   例如  1920x1080 60.00
-    失败时无输出，退出码非 0。
+    失败时无输出，退出码非 0。回退原因写到 stderr。
 
 设计说明:
     换电视不需要改配置——每次会话启动都重新读取 EDID，
@@ -101,35 +106,60 @@ def main():
     # 隔行扫描只在别无选择时才用
     progressive = [m for m in modes if not m["interlaced"]] or modes
 
-    def best_rate(m):
+    def rate_for(m):
+        """该模式在刷新率上限内的最佳刷新率；一个都满足不了时返回 None。
+
+        注意不能在这里退回「最高刷新率」：那会让一个根本满足不了上限的
+        模式看起来比能满足的更好，上限就形同虚设。
+        """
         if max_rate > 0:
             cand = [x for x in m["rates"] if x <= max_rate + 0.01]
-            if cand:
-                return max(cand)
+            return max(cand) if cand else None
         return m["rates"][0]
+
+    def with_rate(candidates):
+        return [m for m in candidates if rate_for(m) is not None]
+
+    def is_16_9(m):
+        return abs(m["w"] / float(m["h"]) - 16.0 / 9.0) < 0.02 and m["h"] >= 720
+
+    def pool():
+        # 只在常见 16:9 分辨率里比，否则 800x600@75 会「赢过」1920x1080@60
+        return [m for m in progressive if is_16_9(m)] or progressive
+
+    def pick_auto():
+        # 先保证刷新率 >= 60Hz，再在其中取分辨率最高的；
+        # 同分辨率取该上限下最高的刷新率。
+        cand = with_rate(pool()) or pool()
+        return max(cand, key=lambda m: (1 if (rate_for(m) or 0) >= 60 else 0,
+                                        m["w"] * m["h"],
+                                        rate_for(m) or 0))
+
+    def pick_fixed(size):
+        for m in with_rate(progressive):
+            if (m["w"], m["h"]) == size:
+                return m
+        return None
 
     chosen = None
 
-    if prefer == "1080p":
-        for m in progressive:
-            if (m["w"], m["h"]) == (1920, 1080):
-                chosen = m
-                break
-    elif prefer == "720p":
-        for m in progressive:
-            if (m["w"], m["h"]) == (1280, 720):
-                chosen = m
-                break
-    elif prefer == "max-refresh":
-        # 只在常见 16:9 分辨率里比刷新率，
-        # 否则 800x600@60.32 会「赢过」1920x1080@60，结果毫无意义
-        def is_16_9(m):
-            return abs(m["w"] / float(m["h"]) - 16.0 / 9.0) < 0.02 and m["h"] >= 720
-        pool = [m for m in progressive if is_16_9(m)] or progressive
-        chosen = max(pool, key=lambda m: (best_rate(m), m["w"] * m["h"]))
+    if prefer in ("2160p", "1440p", "1080p", "720p"):
+        size = {"2160p": (3840, 2160),
+                "1440p": (2560, 1440),
+                "1080p": (1920, 1080),
+                "720p": (1280, 720)}[prefer]
+        chosen = pick_fixed(size)
+        if chosen is None:
+            # 明确告诉调用方降级了，不要在用户选了 4K 时悄悄给 1080p
+            sys.stderr.write("%dx%d 不可用（电视不支持或超出刷新率上限），已自动改选最佳模式\n"
+                             % size)
+            chosen = pick_auto()
 
-    # native / 上面没命中 → 跟随当前（EDID 首选）分辨率
-    if chosen is None:
+    elif prefer == "max-refresh":
+        cand = with_rate(pool()) or pool()
+        chosen = max(cand, key=lambda m: (rate_for(m) or 0, m["w"] * m["h"]))
+
+    elif prefer == "native":
         if current:
             for m in progressive:
                 if (m["w"], m["h"]) == current:
@@ -141,9 +171,15 @@ def main():
                     chosen = m
                     break
         if chosen is None:
-            chosen = progressive[0]
+            chosen = pick_auto()
 
-    print("%dx%d %.2f" % (chosen["w"], chosen["h"], best_rate(chosen)))
+    else:  # auto，以及任何不认识的值
+        chosen = pick_auto()
+
+    rate = rate_for(chosen)
+    if rate is None:
+        rate = chosen["rates"][0]
+    print("%dx%d %.2f" % (chosen["w"], chosen["h"], rate))
     return 0
 
 

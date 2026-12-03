@@ -89,7 +89,9 @@ start_panel() {
 
     i=0
     while [ "$i" -lt 20 ]; do
-        if /usr/bin/curl -sf -o /dev/null "$HEALTH" 2>/dev/null; then
+        # 必须带 -m：/api/status 在无版本缓存时会去问 GitHub，
+        # 断网时单次可能拖到十几秒，没有超时会让应用中心启动卡死。
+        if /usr/bin/curl -sf -m 3 -o /dev/null "$HEALTH" 2>/dev/null; then
             return 0
         fi
         sleep 0.25
@@ -118,8 +120,12 @@ case "${1:-status}" in
         stop_panel
         ;;
     status)
-        "$CTL" is-active --quiet "$APP_UNIT" &&
-            /usr/bin/curl -sf -o /dev/null "$HEALTH" 2>/dev/null && exit 0
+        # 不能用 A && B && exit 0：set -e 会在 A 或 B 失败时直接以它们的退出码
+        # 结束脚本（比如 curl 的 22），而飞牛约定「未运行」必须返回 3。
+        if "$CTL" is-active --quiet "$APP_UNIT" &&
+            /usr/bin/curl -sf -m 3 -o /dev/null "$HEALTH" 2>/dev/null; then
+            exit 0
+        fi
         exit 3
         ;;
     log)

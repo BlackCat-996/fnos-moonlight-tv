@@ -32,18 +32,24 @@ VAR = Path(os.environ.get("PKG_VAR") or f"/vol1/@appdata/{APPNAME}")
 WEB = BASE / "web"
 BIN = BASE / "bin"
 PORT = int(os.environ.get("PKG_PORT") or 38471)
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 APP_UNIT = "moonlight-tv-app.service"
 SESSION_UNIT = "moonlight-tv-session.service"
 MOONLIGHT_DIR = VAR / "moonlight"
+CONFIG_ENV = VAR / "config.env"
 LOCK = threading.Lock()
 
 ACTIONS = {
     "start", "stop", "install", "update", "check",
     "autostart-on", "autostart-off", "novnc", "install-deps",
+    "set-display",
 }
 HOST_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# 面板只暴露 自动/4K/2K/1080p/720p；native / max-refresh 保留下来兼容手改过 config.env 的旧配置
+PREFERS = ("auto", "2160p", "1440p", "1080p", "720p", "native", "max-refresh")
+DEFAULT_PREFER = "auto"
 
 # ── 依赖分级 ──────────────────────────────────────────────
 # 必需：缺任何一个都无法启动串流会话
@@ -109,17 +115,34 @@ def moonlight_info():
     info["installed"] = bool(info["version"]) and (MOONLIGHT_DIR / "AppRun").exists()
 
     cache = VAR / ".latest-cache"
+    fail = VAR / ".latest-fail"
     try:
         if cache.exists() and time.time() - cache.stat().st_mtime < 3600:
             info["latest"] = cache.read_text().strip()
     except OSError:
         pass
-    if not info["latest"]:
-        p = run([str(BIN / "moonlight-manager.sh"), "latest"], 30)
-        if ok(p):
-            info["latest"] = p.stdout.strip()
+
+    # 面板每 5 秒轮询一次 /api/status。拉不到远端版本时不能每次都去问 GitHub：
+    # 断网时每次都要等超时，请求会越堆越多。失败后冷却 10 分钟。
+    cooling = False
+    try:
+        cooling = fail.exists() and time.time() - fail.stat().st_mtime < 600
+    except OSError:
+        pass
+
+    if not info["latest"] and not cooling:
+        p = run([str(BIN / "moonlight-manager.sh"), "latest"], 8)
+        got = p.stdout.strip() if ok(p) else ""
+        if got:
+            info["latest"] = got
             try:
-                cache.write_text(info["latest"])
+                cache.write_text(got)
+                fail.unlink(missing_ok=True)
+            except OSError:
+                pass
+        else:
+            try:
+                fail.write_text(str(int(time.time())))
             except OSError:
                 pass
     return info
@@ -136,16 +159,73 @@ def missing_deps():
     return req, opt
 
 
-def sunshine_url():
+def read_config():
+    """读 var/config.env，返回 KEY -> VALUE。注释与无法解析的行忽略。"""
+    data = {}
     try:
-        for line in (VAR / "config.env").read_text().splitlines():
-            if line.startswith("SUNSHINE_URL="):
-                v = line.split("=", 1)[1].strip().strip('"')
-                if v:
-                    return v
+        for line in CONFIG_ENV.read_text().splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            data[k.strip()] = v.strip().strip('"').strip("'")
     except OSError:
         pass
-    return ""
+    return data
+
+
+def write_config(updates):
+    """就地更新 config.env 里的若干键，保留注释和其他未知行。"""
+    lines = []
+    try:
+        lines = CONFIG_ENV.read_text().splitlines()
+    except OSError:
+        pass
+
+    seen = set()
+    out = []
+    for line in lines:
+        s = line.strip()
+        if s and not s.startswith("#") and "=" in s:
+            k = s.split("=", 1)[0].strip()
+            if k in updates:
+                out.append(f"{k}={updates[k]}")
+                seen.add(k)
+                continue
+        out.append(line)
+    for k, v in updates.items():
+        if k not in seen:
+            out.append(f"{k}={v}")
+
+    VAR.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG_ENV.with_name("config.env.tmp")
+    tmp.write_text("\n".join(out).rstrip("\n") + "\n", encoding="utf-8")
+    tmp.replace(CONFIG_ENV)
+
+
+def normalize_prefer(value):
+    v = (value or "").strip().lower()
+    return v if v in PREFERS else DEFAULT_PREFER
+
+
+def normalize_rate(value):
+    try:
+        n = int(str(value).strip())
+    except (TypeError, ValueError):
+        return 0
+    return n if 0 < n <= 240 else 0
+
+
+def display_state():
+    cfg = read_config()
+    return {
+        "prefer": normalize_prefer(cfg.get("TV_PREFER")),
+        "maxRate": normalize_rate(cfg.get("TV_MAX_RATE")),
+    }
+
+
+def sunshine_url():
+    return read_config().get("SUNSHINE_URL", "").strip()
 
 
 def _deps_payload():
@@ -162,12 +242,15 @@ def snapshot():
         "autostart": autostart_on(),
         "deps": _deps_payload(),
         "sunshine": sunshine_url(),
+        "display": display_state(),
         "appVersion": APP_VERSION,
     }
 
 
 # ─────────────────────── 动作执行 ───────────────────────
-def do_action(action):
+def do_action(action, payload=None):
+    payload = payload or {}
+
     if action in ("start", "stop"):
         p = run([str(BIN / "hdmi"), action], 60)
         if not ok(p):
@@ -221,6 +304,13 @@ def do_action(action):
         req, _opt = missing_deps()
         if req:
             return False, "仍缺少：" + "、".join(req) + "（可能源里没有对应包）"
+
+    elif action == "set-display":
+        # 只写配置，不重启动正在跑的会话：中途切分辨率会直接断流。
+        prefer = normalize_prefer(payload.get("prefer"))
+        max_rate = normalize_rate(payload.get("maxRate"))
+        write_config({"TV_PREFER": prefer, "TV_MAX_RATE": str(max_rate)})
+        return True, {"restartNeeded": session_running()}
 
     return True, None
 
@@ -281,7 +371,10 @@ class Panel(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 < n <= 256:
                 raise ValueError
-            action = json.loads(self.rfile.read(n)).get("action")
+            payload = json.loads(self.rfile.read(n))
+            if not isinstance(payload, dict):
+                raise ValueError
+            action = payload.get("action")
             if action not in ACTIONS:
                 raise ValueError
         except (ValueError, TypeError, OSError):
@@ -290,7 +383,7 @@ class Panel(BaseHTTPRequestHandler):
         if not LOCK.acquire(timeout=0.5):
             return self._json(409, {"ok": False, "error": "另一项操作正在执行"})
         try:
-            good, detail = do_action(action)
+            good, detail = do_action(action, payload)
         except Exception as exc:  # 兜底，避免面板 500
             good, detail = False, str(exc)[:200]
         finally:

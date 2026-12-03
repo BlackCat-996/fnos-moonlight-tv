@@ -30,7 +30,6 @@ start_session() {
     fi
 
     install -d -m 0750 "$VAR"
-    install -d -m 0750 "$VAR/moonlight"
     stop_session
 
     # 必须有实际接入的显示设备，否则 Xorg 起来也没画面

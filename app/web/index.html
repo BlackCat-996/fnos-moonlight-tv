@@ -7,28 +7,46 @@
 <title>Moonlight TV</title>
 <style>
 :root{
-  --bg:#000;
-  --card:#1c1c1e;
-  --raised:#2c2c2e;
-  --sep:#38383a;
   --tx:#fff;
-  --tx-2:#98989f;
-  --tx-3:#48484a;
+  --tx-2:rgba(255,255,255,.66);
+  --tx-3:rgba(255,255,255,.38);
   --blue:#0a84ff;
-  --green:#30d158;
+  --green:#32d74b;
   --red:#ff453a;
   --amber:#ff9f0a;
+  /* 磨砂玻璃材质 */
+  --glass:rgba(255,255,255,.07);
+  --glass-hi:rgba(255,255,255,.11);
+  --line:rgba(255,255,255,.11);
+  --line-soft:rgba(255,255,255,.075);
+  --blur:saturate(180%) blur(26px);
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
+html{background:#0b0e14}
 body{
-  background:var(--bg);color:var(--tx);
+  position:relative;z-index:0;
+  background:transparent;color:var(--tx);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",
     "Helvetica Neue","Microsoft YaHei",sans-serif;
   font-size:15px;line-height:1.45;
   -webkit-font-smoothing:antialiased;
   padding:26px 18px 20px;
   min-height:100%;
+}
+/* 桌面壁纸：深色渐变 + 三团散焦光斑，供上层玻璃去糊 */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(1000px 720px at 6% -14%, rgba(56,102,235,.34) 0%, transparent 62%),
+    radial-gradient(920px 760px at 106% 4%, rgba(128,74,220,.22) 0%, transparent 62%),
+    radial-gradient(900px 680px at 46% 116%, rgba(0,164,178,.16) 0%, transparent 64%),
+    linear-gradient(168deg,#151922 0%,#0d1117 50%,#090c11 100%);
+}
+/* 极细颗粒，压住大面积渐变的色带 */
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.055;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .app{max-width:520px;margin:0 auto}
 
@@ -39,9 +57,13 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.5px}
 
 /* ── 主状态（唯一有视觉重量的卡片）── */
 .hero{
-  background:var(--card);border-radius:20px;
-  padding:28px 20px 20px;margin-bottom:18px;text-align:center;
+  background:linear-gradient(180deg,var(--glass-hi),var(--glass));
+  border:1px solid var(--line);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border-radius:22px;
+  padding:28px 20px 20px;margin-bottom:16px;text-align:center;
   display:flex;flex-direction:column;align-items:center;
+  box-shadow:0 18px 48px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.10);
 }
 .hero-status{
   display:inline-flex;align-items:center;gap:7px;
@@ -66,26 +88,37 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.5px}
 .hero-hint{font-size:13px;color:var(--tx-2);margin:12px 0 20px;line-height:1.5}
 
 .action{
-  width:100%;height:52px;border:none;border-radius:14px;
+  width:100%;height:52px;border:none;border-radius:16px;
   font-family:inherit;font-size:16px;font-weight:600;letter-spacing:-.1px;
   cursor:pointer;transition:filter .16s,transform .1s;
-  background:var(--blue);color:#fff;
+  background:linear-gradient(180deg,#4aa3ff 0%,#0a84ff 52%,#0071e3 100%);
+  color:#fff;
+  box-shadow:0 10px 26px rgba(10,132,255,.34), inset 0 1px 0 rgba(255,255,255,.30);
 }
 .action:active{transform:scale(.985)}
-.action:hover:not(:disabled){filter:brightness(1.12)}
+.action:hover:not(:disabled){filter:brightness(1.1)}
 .action:disabled{opacity:.45;cursor:default}
-.action.stop{background:var(--red)}
-.action.stop:hover:not(:disabled){filter:brightness(1.08)}
+.action.stop{
+  background:linear-gradient(180deg,#ff6058 0%,#ff453a 52%,#e0342a 100%);
+  box-shadow:0 10px 26px rgba(255,69,58,.30), inset 0 1px 0 rgba(255,255,255,.26);
+}
+.action.stop:hover:not(:disabled){filter:brightness(1.06)}
 
 /* ── 分组列表 ── */
-.list{background:var(--card);border-radius:16px;overflow:hidden}
+.list{
+  background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.045));
+  border:1px solid var(--line-soft);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border-radius:18px;overflow:hidden;
+  box-shadow:0 14px 38px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.07);
+}
 .item{
   display:flex;align-items:center;justify-content:space-between;
   min-height:52px;padding:0 18px;gap:12px;
 }
-.item + .item{box-shadow:inset 0 1px 0 var(--sep)}
+.item + .item{box-shadow:inset 0 1px 0 var(--line-soft)}
 .item.tap{cursor:pointer;transition:background .15s}
-.item.tap:hover{background:#232326}
+.item.tap:hover{background:rgba(255,255,255,.05)}
 .item-label{color:var(--tx);flex:none}
 .item-right{display:flex;align-items:center;gap:10px;min-width:0}
 .item-value{
@@ -93,6 +126,29 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.5px}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .chev{color:var(--tx-3);font-size:17px;line-height:1;flex:none}
+
+/* iOS 分段控件 */
+.seg{display:flex;gap:2px;background:rgba(255,255,255,.08);border-radius:10px;
+     padding:2px;flex:none;
+     box-shadow:inset 0 1px 2px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.04)}
+.seg button{
+  min-width:38px;height:29px;padding:0 8px;border:none;border-radius:8px;
+  background:transparent;font-family:inherit;font-size:12.5px;font-weight:600;
+  color:var(--tx-2);cursor:pointer;transition:background .18s,color .18s;
+  font-variant-numeric:tabular-nums;
+}
+.seg button:hover:not(.on):not(:disabled){color:var(--tx)}
+.seg button.on{background:rgba(255,255,255,.22);color:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.16)}
+.seg button:disabled{opacity:.45;cursor:default}
+
+/* 分组说明文字 —— 承载「这是电视分辨率不是串流分辨率」，不能压太暗 */
+.note{
+  font-size:12.5px;color:var(--tx-2);line-height:1.6;
+  padding:11px 18px 13px;margin:0;
+  box-shadow:inset 0 1px 0 var(--line-soft);
+}
+.note b{color:var(--tx);font-weight:600}
 
 /* 行内小按钮 */
 .pill{
@@ -109,54 +165,73 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.5px}
 /* iOS 开关 */
 .switch{position:relative;display:inline-block;width:51px;height:31px;flex:none}
 .switch input{opacity:0;width:0;height:0;position:absolute}
-.switch i{position:absolute;inset:0;background:var(--raised);
-          border-radius:31px;transition:background .25s;display:block}
+.switch i{position:absolute;inset:0;background:rgba(255,255,255,.14);
+          border-radius:31px;transition:background .25s;display:block;
+          box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
 .switch i::after{
   content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;
   background:#fff;border-radius:50%;transition:transform .25s;
   box-shadow:0 2px 5px rgba(0,0,0,.4);
 }
-.switch input:checked + i{background:var(--green)}
+.switch input:checked + i{background:var(--green);
+  box-shadow:0 4px 14px rgba(50,215,75,.35), inset 0 1px 0 rgba(255,255,255,.3)}
 .switch input:checked + i::after{transform:translateX(20px)}
 .switch input:disabled + i{opacity:.45}
 
 /* ── 底部 ── */
 footer{
   display:flex;align-items:center;justify-content:center;gap:14px;
-  padding:22px 0 4px;font-size:12px;color:var(--tx-3);
+  padding:22px 0 4px;font-size:12px;color:rgba(255,255,255,.45);
 }
-footer .dotsep{color:var(--tx-3)}
-footer a{color:var(--tx-3);text-decoration:none}
+footer .dotsep{color:rgba(255,255,255,.28)}
+footer .author{color:rgba(255,255,255,.55)}
+footer a{color:rgba(255,255,255,.45);text-decoration:none}
 footer a:hover{color:var(--tx-2)}
 
 /* ── 提示 ── */
 .toast{
   position:fixed;left:50%;bottom:22px;
   transform:translate(-50%,140%);
-  background:#2c2c2e;color:var(--tx);
+  background:rgba(58,58,64,.72);color:var(--tx);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
+  backdrop-filter:blur(20px) saturate(180%);
+  border:1px solid rgba(255,255,255,.12);
   padding:11px 20px;border-radius:22px;font-size:13.5px;
-  box-shadow:0 10px 30px rgba(0,0,0,.7);
+  box-shadow:0 12px 34px rgba(0,0,0,.55);
   transition:transform .32s cubic-bezier(.2,.9,.3,1),opacity .2s;
   opacity:0;pointer-events:none;white-space:pre-wrap;
   max-width:calc(100% - 36px);text-align:center;z-index:99;
 }
 .toast.show{transform:translate(-50%,0);opacity:1}
-.toast.err{background:#3a1f1e;color:#ff9c96}
+.toast.err{background:rgba(92,34,30,.78);color:#ffb3ad;
+           border-color:rgba(255,120,110,.24)}
 
 /* ── 依赖横幅 ── */
 .banner{
-  background:rgba(255,159,10,.1);border:1px solid rgba(255,159,10,.24);
-  border-radius:14px;padding:14px 16px;margin-bottom:14px;display:none;
+  background:linear-gradient(180deg,rgba(255,159,10,.16),rgba(255,159,10,.09));
+  border:1px solid rgba(255,159,10,.30);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border-radius:16px;padding:14px 16px;margin-bottom:14px;display:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
 }
 .banner.show{display:block}
 .banner p{font-size:13px;color:var(--amber);margin-bottom:10px;line-height:1.5}
 .banner button{
-  width:100%;height:38px;border:none;border-radius:10px;
-  background:rgba(255,159,10,.18);color:var(--amber);
+  width:100%;height:38px;border:none;border-radius:11px;
+  background:rgba(255,159,10,.22);color:var(--amber);
   font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
 }
-.banner button:hover:not(:disabled){background:rgba(255,159,10,.28)}
+.banner button:hover:not(:disabled){background:rgba(255,159,10,.32)}
 .banner button:disabled{opacity:.5;cursor:default}
+
+/* 系统要求降低透明度时，退回不透明背景 */
+@media (prefers-reduced-transparency:reduce){
+  .hero,.list,.banner,.toast{
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    background:#1b1f28;
+  }
+}
 
 @media (max-width:400px){
   body{padding:20px 14px 16px}
@@ -169,7 +244,7 @@ footer a:hover{color:var(--tx-2)}
 <div class="app">
   <header>
     <h1>Moonlight TV</h1>
-    <p class="sub">飞牛 · 电视串流</p>
+    <p class="sub">FnOS · 电视串流</p>
   </header>
 
   <div class="banner" id="depsBanner">
@@ -186,6 +261,31 @@ footer a:hover{color:var(--tx-2)}
     <div class="hero-mode idle" id="modeText">未启动</div>
     <div class="hero-hint" id="hintText"></div>
     <button class="action" id="mainBtn">启动串流</button>
+  </section>
+
+  <!-- 显示输出：NAS 到电视的画面分辨率，不是串流分辨率 -->
+  <section class="list" style="margin-bottom:18px">
+    <div class="item">
+      <span class="item-label">电视分辨率</span>
+      <div class="seg" id="segRes">
+        <button type="button" data-prefer="auto">自动</button>
+        <button type="button" data-prefer="2160p">4K</button>
+        <button type="button" data-prefer="1440p">2K</button>
+        <button type="button" data-prefer="1080p">1080p</button>
+        <button type="button" data-prefer="720p">720p</button>
+      </div>
+    </div>
+    <div class="item">
+      <span class="item-label">刷新率上限</span>
+      <div class="seg" id="segRate">
+        <button type="button" data-rate="0">不限</button>
+        <button type="button" data-rate="30">30</button>
+        <button type="button" data-rate="60">60</button>
+        <button type="button" data-rate="120">120</button>
+        <button type="button" data-rate="144">144</button>
+      </div>
+    </div>
+    <p class="note">这里改的是 <b>NAS 输出到电视的画面分辨率</b>，不是串流分辨率。串流分辨率由电视上的 Moonlight 客户端决定，此处只是它的上限。</p>
   </section>
 
   <!-- 次要项：iOS 分组列表 -->
@@ -215,7 +315,9 @@ footer a:hover{color:var(--tx-2)}
   </section>
 
   <footer>
-    <span id="verText">v1.0.0</span>
+    <span id="verText">v1.1.0</span>
+    <span class="dotsep">·</span>
+    <span class="author">by BlackCat</span>
     <span class="dotsep">·</span>
     <a href="/log">诊断日志</a>
   </footer>
@@ -260,6 +362,12 @@ function paint(mode){
   }
 }
 
+function paintSeg(box, attr, value){
+  box.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset[attr] === String(value));
+  });
+}
+
 function render(){
   const s = state; if (!s) return;
 
@@ -301,6 +409,11 @@ function render(){
 
   $('autostart').checked = !!s.autostart;
 
+  // 显示输出
+  const d = s.display || {prefer:'auto', maxRate:0};
+  paintSeg($('segRes'), 'prefer', d.prefer);
+  paintSeg($('segRate'), 'rate', d.maxRate);
+
   // 依赖：只有「必需」才拦启动
   const miss = (s.deps && s.deps.missing) || [];
   const optMiss = (s.deps && s.deps.optional_missing) || [];
@@ -314,10 +427,9 @@ function render(){
   $('vncState').textContent = optMiss.length ? '需装组件' : '';
 
   // Sunshine
-  if (s.sunshine){
-    $('sunRow').hidden = false;
-    $('sunRow').onclick = () => window.open(s.sunshine, '_blank');
-  }
+  const sun = s.sunshine || '';
+  $('sunRow').hidden = !sun;
+  if (sun) $('sunRow').onclick = () => window.open(sun, '_blank');
 
   $('verText').textContent = 'v' + (s.appVersion || '?');
 }
@@ -361,7 +473,6 @@ $('mlBtn').onclick = async () => {
   mb.disabled = true;
   mb.textContent = act === 'install' ? '安装中…'
                  : act === 'update' ? '更新中…' : '检查中…';
-  const before = m.version || '';
   try {
     await api('/api/control', {action: act});
     if (act === 'check') toast('已是最新版本');
@@ -384,6 +495,36 @@ $('autostart').onchange = async e => {
     toast(err.message, true);
   }
   e.target.disabled = false;
+};
+
+async function setDisplay(patch){
+  if (!state) return;
+  const before = state.display || {prefer:'auto', maxRate:0};
+  const next = Object.assign({}, before, patch);
+  // 先按点击结果重绘，别等一个请求来回才有反馈
+  state.display = next;
+  render();
+  try {
+    const r = await api('/api/control', {
+      action: 'set-display', prefer: next.prefer, maxRate: next.maxRate
+    });
+    toast(r.restartNeeded ? '已保存，重启串流后生效' : '已保存');
+  } catch (e){
+    toast(e.message, true);
+  }
+  await load();
+}
+
+$('segRes').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || busy) return;
+  setDisplay({prefer: b.dataset.prefer});
+};
+
+$('segRate').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || busy) return;
+  setDisplay({maxRate: Number(b.dataset.rate)});
 };
 
 $('vncRow').onclick = async () => {

@@ -1,8 +1,8 @@
 appname               = moonlight-tv
-version               = 1.0.0
+version               = 1.1.0
 display_name          = Moonlight TV
 desc                  = 把飞牛 NAS 的 HDMI 输出变成 Moonlight 电视串流终端，主机接电视即可，无需安装桌面环境
-changelog             = 1.0.0 首个版本：一键装运行环境，面板内安装与更新 Moonlight V+，电视分辨率自适应
+changelog             = 1.1.0 分辨率改为默认自动（先保 60Hz 再取最高分辨率），面板可直接选电视分辨率与刷新率上限
 platform              = x86
 source                = thirdparty
 maintainer            = BlackShinex

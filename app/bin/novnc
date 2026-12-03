@@ -11,9 +11,11 @@ export DISPLAY
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 stop_all() {
-    [ -f "$VAR/vnc.pid" ] && kill "$(cat "$VAR/vnc.pid")" 2>/dev/null || true
-    [ -f "$VAR/ws.pid" ] && kill "$(cat "$VAR/ws.pid")" 2>/dev/null || true
-    rm -f "$VAR/vnc.pid" "$VAR/ws.pid"
+    for pf in vnc.pid ws.pid; do
+        [ -f "$VAR/$pf" ] || continue
+        kill "$(cat "$VAR/$pf")" 2>/dev/null || true
+        rm -f "$VAR/$pf"
+    done
 }
 
 case "${1:-start}" in

@@ -18,10 +18,8 @@ cp -R "$source_dir/app" "$source_dir/cmd" "$source_dir/config" \
 cd "$staging"
 
 # 脚本统一可执行 + 语法自检
-for f in main; do
-    chmod 755 "cmd/$f"
-    sh -n "cmd/$f"
-done
+chmod 755 cmd/main
+sh -n cmd/main
 for f in hdmi session novnc; do
     chmod 755 "app/bin/$f"
     sh -n "app/bin/$f"

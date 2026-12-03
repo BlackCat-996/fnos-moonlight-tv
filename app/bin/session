@@ -41,15 +41,20 @@ log "Xorg 就绪"
 
 # ── 2. 分辨决策 ──────────────────────────────────────────
 [ -z "$OUTPUT" ] && OUTPUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
-# 允许用 var/config.env 覆盖默认策略
+# 允许用 var/config.env 覆盖默认策略（面板「电视分辨率」写的就是这两个键）
 [ -r "$VAR/config.env" ] && . "$VAR/config.env"
-PREFER="${TV_PREFER:-1080p}"
+# 默认 auto：先保刷新率 >= 60Hz，再取分辨率最高的，不锁定某一档
+PREFER="${TV_PREFER:-auto}"
 MAXRATE="${TV_MAX_RATE:-0}"
 
 SEL=""
 if [ -n "$OUTPUT" ]; then
     SEL=$(python3 "$PKG_HOME/bin/pick-mode.py" \
-          "$DISP" "$OUTPUT" "$PREFER" "$MAXRATE" 2>/dev/null)
+          "$DISP" "$OUTPUT" "$PREFER" "$MAXRATE" 2>"$VAR/mode.err")
+    # 选了电视不支持的分辨率时 pick-mode 会降级并在 stderr 说明
+    if [ -s "$VAR/mode.err" ]; then
+        log "模式提示：$(tr '\n' ' ' <"$VAR/mode.err")"
+    fi
 fi
 
 if [ -n "$SEL" ]; then
